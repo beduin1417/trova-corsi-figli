@@ -4,7 +4,6 @@ package it.trovacorsi.app;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
-import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.*;
 import android.text.TextWatcher;
@@ -16,9 +15,10 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
 
-    LinearLayout elenco;
-    EditText ricerca;
-    ArrayList<String> corsi = new ArrayList<>();
+    LinearLayout risultati;
+    EditText cerca, eta;
+    Spinner provincia, attivita;
+    ArrayList<String[]> corsi = new ArrayList<>();
 
     int blu = Color.rgb(25, 45, 70);
     int verde = Color.rgb(120, 146, 124);
@@ -28,122 +28,235 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout principale = new LinearLayout(this);
-        principale.setOrientation(LinearLayout.VERTICAL);
-        principale.setPadding(22, 24, 22, 12);
-        principale.setBackgroundColor(sfondo);
+        LinearLayout pagina = new LinearLayout(this);
+        pagina.setOrientation(LinearLayout.VERTICAL);
+        pagina.setPadding(20, 24, 20, 12);
+        pagina.setBackgroundColor(sfondo);
 
         TextView titolo = new TextView(this);
         titolo.setText("TrovaCorsi");
         titolo.setTextSize(30);
         titolo.setTextColor(blu);
         titolo.setTypeface(null, 1);
-        principale.addView(titolo);
+        pagina.addView(titolo);
 
-        TextView sottotitolo = new TextView(this);
-        sottotitolo.setText("Trova l'attività giusta per i tuoi figli");
-        sottotitolo.setTextSize(15);
-        sottotitolo.setTextColor(blu);
-        sottotitolo.setPadding(0, 4, 0, 20);
-        principale.addView(sottotitolo);
+        TextView descrizione = new TextView(this);
+        descrizione.setText("Trova le attività per i tuoi figli");
+        descrizione.setTextColor(blu);
+        descrizione.setTextSize(15);
+        descrizione.setPadding(0, 4, 0, 16);
+        pagina.addView(descrizione);
 
-        ricerca = new EditText(this);
-        ricerca.setSingleLine(true);
-        ricerca.setHint("Cerca corso, attività o comune");
-        ricerca.setTextSize(15);
-        ricerca.setPadding(16, 8, 16, 8);
-        ricerca.setBackgroundColor(Color.WHITE);
-        principale.addView(ricerca);
+        cerca = new EditText(this);
+        cerca.setHint("Cerca corso o comune");
+        cerca.setSingleLine(true);
+        pagina.addView(cerca);
 
-        TextView intestazione = new TextView(this);
-        intestazione.setText("CORSI DISPONIBILI");
-        intestazione.setTextColor(verde);
-        intestazione.setTextSize(13);
-        intestazione.setTypeface(null, 1);
-        intestazione.setPadding(0, 22, 0, 12);
-        principale.addView(intestazione);
+        TextView lp = etichetta("Provincia");
+        pagina.addView(lp);
 
-        elenco = new LinearLayout(this);
-        elenco.setOrientation(LinearLayout.VERTICAL);
+        provincia = spinner(new String[]{
+            "Tutte le province", "Bergamo", "Brescia",
+            "Como", "Cremona", "Lecco", "Lodi",
+            "Mantova", "Milano", "Monza e Brianza",
+            "Pavia", "Sondrio", "Varese"
+        });
+        pagina.addView(provincia);
+
+        pagina.addView(etichetta("Attività"));
+
+        attivita = spinner(new String[]{
+            "Tutte le attività", "Sport", "Musica", "Danza",
+            "Campus sportivi", "Campus musicali", "Campus danza"
+        });
+        pagina.addView(attivita);
+
+        pagina.addView(etichetta("Età del bambino"));
+
+        eta = new EditText(this);
+        eta.setHint("Inserisci l'età (da 6 a 18 anni)");
+        eta.setInputType(2);
+        eta.setSingleLine(true);
+        pagina.addView(eta);
+
+        TextView conteggio = new TextView(this);
+        conteggio.setText("RISULTATI");
+        conteggio.setTextColor(verde);
+        conteggio.setTypeface(null, 1);
+        conteggio.setPadding(0, 18, 0, 8);
+        pagina.addView(conteggio);
+
+        risultati = new LinearLayout(this);
+        risultati.setOrientation(LinearLayout.VERTICAL);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(elenco);
+        scroll.addView(risultati);
 
-        principale.addView(scroll, new LinearLayout.LayoutParams(
+        pagina.addView(scroll, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1
         ));
 
-        setContentView(principale);
+        setContentView(pagina);
 
-        caricaCorsi();
-        mostraCorsi("");
+        caricaDati();
+        aggiorna();
 
-        ricerca.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
-            public void onTextChanged(CharSequence s, int st, int before, int count) {
-                mostraCorsi(s.toString());
+        TextWatcher watcher = new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                aggiorna();
             }
-            public void afterTextChanged(Editable e) {}
+            public void afterTextChanged(Editable s) {}
+        };
+
+        cerca.addTextChangedListener(watcher);
+        eta.addTextChangedListener(watcher);
+
+        provincia.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p,
+                android.view.View v, int pos, long id) {
+                aggiorna();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p) {}
+        });
+
+        attivita.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p,
+                android.view.View v, int pos, long id) {
+                aggiorna();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p) {}
         });
     }
 
-    private void caricaCorsi() {
+    TextView etichetta(String testo) {
+        TextView t = new TextView(this);
+        t.setText(testo);
+        t.setTextColor(blu);
+        t.setTextSize(14);
+        t.setTypeface(null, 1);
+        t.setPadding(0, 12, 0, 3);
+        return t;
+    }
+
+    Spinner spinner(String[] valori) {
+        Spinner s = new Spinner(this);
+        ArrayAdapter<String> a = new ArrayAdapter<>(
+            this, android.R.layout.simple_spinner_item, valori
+        );
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        s.setAdapter(a);
+        return s;
+    }
+
+    void caricaDati() {
         try {
-            BufferedReader reader = new BufferedReader(
+            BufferedReader r = new BufferedReader(
                 new InputStreamReader(getAssets().open("corsi.csv"), "UTF-8")
             );
-
             String riga;
             boolean prima = true;
 
-            while ((riga = reader.readLine()) != null) {
+            while ((riga = r.readLine()) != null) {
                 if (prima) {
                     prima = false;
                     continue;
                 }
-                if (!riga.trim().isEmpty()) corsi.add(riga);
-            }
-            reader.close();
 
+                String[] campi = riga.split(",", -1);
+                if (campi.length >= 11) corsi.add(campi);
+            }
+            r.close();
         } catch (Exception e) {
-            corsi.add("Errore nella lettura del file corsi.csv");
+            Toast.makeText(this, "Errore nella lettura dei corsi", Toast.LENGTH_LONG).show();
         }
     }
 
-    private void mostraCorsi(String filtro) {
-        elenco.removeAllViews();
+    void aggiorna() {
+        if (risultati == null) return;
+        risultati.removeAllViews();
+
+        String testo = cerca.getText().toString().toLowerCase(Locale.ITALIAN).trim();
+        String prov = provincia.getSelectedItem().toString();
+        String tipo = attivita.getSelectedItem().toString();
+
+        int etaScelta = -1;
+        try {
+            if (!eta.getText().toString().trim().isEmpty())
+                etaScelta = Integer.parseInt(eta.getText().toString().trim());
+        } catch (Exception e) {}
+
         int trovati = 0;
 
-        for (String corso : corsi) {
-            if (!corso.toLowerCase(Locale.ITALIAN)
-                    .contains(filtro.toLowerCase(Locale.ITALIAN))) {
-                continue;
-            }
+        for (String[] c : corsi) {
+            String provinciaCorso = c[0].trim();
+            String nome = c[2].trim();
+            String settore = c[3].trim();
+            String fascia = c[4].trim();
+            String comune = c[1].trim();
+
+            if (!prov.equals("Tutte le province") &&
+                !provinciaCorso.equalsIgnoreCase(prov)) continue;
+
+            if (!tipo.equals("Tutte le attività") &&
+                !settore.toLowerCase(Locale.ITALIAN)
+                    .contains(tipo.toLowerCase(Locale.ITALIAN))) continue;
+
+            String tutto = (nome + " " + comune + " " + settore)
+                .toLowerCase(Locale.ITALIAN);
+            if (!tutto.contains(testo)) continue;
+
+            if (etaScelta >= 0 &&
+                !fascia.contains(String.valueOf(etaScelta))) continue;
 
             trovati++;
 
-            TextView scheda = new TextView(this);
-            scheda.setText(corso.replace(",", "\n"));
-            scheda.setTextColor(blu);
-            scheda.setTextSize(14);
-            scheda.setPadding(18, 18, 18, 18);
+            LinearLayout scheda = new LinearLayout(this);
+            scheda.setOrientation(LinearLayout.VERTICAL);
+            scheda.setPadding(16, 14, 16, 14);
             scheda.setBackgroundColor(Color.WHITE);
 
-            LinearLayout.LayoutParams parametri =
-                new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-            parametri.setMargins(0, 0, 0, 12);
-            elenco.addView(scheda, parametri);
+            TextView n = new TextView(this);
+            n.setText(nome);
+            n.setTextSize(18);
+            n.setTypeface(null, 1);
+            n.setTextColor(blu);
+            scheda.addView(n);
+
+            TextView info = new TextView(this);
+            info.setText(settore + " · " + comune + " · " + fascia);
+            info.setTextColor(blu);
+            info.setTextSize(14);
+            info.setPadding(0, 6, 0, 0);
+            scheda.addView(info);
+
+            TextView indirizzo = new TextView(this);
+            indirizzo.setText(c[5]);
+            indirizzo.setTextColor(Color.DKGRAY);
+            scheda.addView(indirizzo);
+
+            TextView contatti = new TextView(this);
+            contatti.setText("Tel: " + c[6] + "\nEmail: " + c[7] +
+                "\nSito: " + c[8]);
+            contatti.setTextColor(Color.DKGRAY);
+            contatti.setTextSize(13);
+            contatti.setPadding(0, 6, 0, 0);
+            scheda.addView(contatti);
+
+            LinearLayout.LayoutParams margine = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            margine.setMargins(0, 0, 0, 12);
+            risultati.addView(scheda, margine);
         }
 
         if (trovati == 0) {
             TextView vuoto = new TextView(this);
-            vuoto.setText("Nessun corso trovato.");
+            vuoto.setText("Nessun corso trovato. Prova a cambiare i filtri.");
             vuoto.setTextColor(blu);
             vuoto.setPadding(10, 20, 10, 20);
-            elenco.addView(vuoto);
+            risultati.addView(vuoto);
         }
     }
 }
